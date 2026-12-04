@@ -1,0 +1,36 @@
+FROM --platform=$BUILDPLATFORM golang:1.24-alpine AS adapter
+ARG TARGETOS
+ARG TARGETARCH
+ARG GH_VERSION
+WORKDIR /src
+COPY go.mod *.go ./
+RUN CGO_ENABLED=0 go test ./... && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -X main.version=$GH_VERSION" -o /mcp .
+
+FROM --platform=$BUILDPLATFORM alpine:3.22 AS upstream
+ARG TARGETARCH
+ARG GH_VERSION
+RUN apk add --no-cache ca-certificates curl
+RUN set -eu; case "$TARGETARCH" in amd64|arm64) ;; *) exit 1;; esac; \
+    printf '%s' "$GH_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; \
+    dir="gh_${GH_VERSION}_linux_${TARGETARCH}"; file="$dir.tar.gz"; \
+    root="https://github.com/cli/cli/releases/download/v${GH_VERSION}"; \
+    curl -fsSL --retry 3 "$root/$file" -o "$file"; \
+    curl -fsSL --retry 3 "$root/gh_${GH_VERSION}_checksums.txt" -o sums; \
+    awk -v f="$file" '$2==f { print }' sums > wanted; test "$(wc -l < wanted)" -eq 1; sha256sum -c wanted; \
+    tar -xzf "$file" "$dir/bin/gh" "$dir/LICENSE"; cp "$dir/bin/gh" /gh; cp "$dir/LICENSE" /GH-LICENSE; \
+    chmod 0755 /gh; mkdir /image-tmp; chmod 1777 /image-tmp
+
+FROM scratch
+ARG GH_VERSION
+LABEL org.opencontainers.image.source="https://github.com/tellok/github-cli-mcp" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.version=$GH_VERSION
+COPY --from=adapter /mcp /usr/local/bin/github-cli-mcp
+COPY --from=upstream /gh /usr/local/bin/gh
+COPY --from=upstream /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=upstream /GH-LICENSE /licenses/github-cli.txt
+COPY LICENSE /licenses/adapter.txt
+COPY --from=upstream /image-tmp /tmp
+USER 65532:65532
+EXPOSE 8080
+ENTRYPOINT ["/usr/local/bin/github-cli-mcp"]

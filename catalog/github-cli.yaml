@@ -1,0 +1,10 @@
+registry:
+  github-cli:
+    description: "Official GitHub CLI, with read/write Release and Actions tools."
+    title: GitHub CLI
+    type: server
+    image: ghcr.io/tellok/github-cli-mcp:latest
+    secrets:
+      - name: github-cli.GH_TOKEN
+        env: GH_TOKEN
+        example: your GitHub token, limited to the repositories and permissions needed

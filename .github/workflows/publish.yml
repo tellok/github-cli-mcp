@@ -1,0 +1,135 @@
+name: Publish GitHub CLI image
+on:
+  schedule:
+    - cron: '41 19 * * *'
+  workflow_dispatch:
+  repository_dispatch:
+    types: [github-cli-published]
+permissions:
+  contents: read
+concurrency:
+  group: ghcli-release
+  cancel-in-progress: false
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.upstream.outputs.version }}
+      release_tag: ${{ steps.upstream.outputs.release_tag }}
+      publish: ${{ steps.upstream.outputs.publish }}
+    steps:
+      - id: upstream
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(gh api repos/cli/cli/releases/latest --jq '.tag_name | sub("^v"; "")')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          release_tag="v$version"
+          echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
+          status=$(curl -sS --retry 3 -o /tmp/ghcli-release-status.json -w '%{http_code}' --header "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/tags/$release_tag")
+          case "$status" in
+            200)
+              if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+                jq -e '.immutable != true' /tmp/ghcli-release-status.json >/dev/null
+                echo 'publish=true' >> "$GITHUB_OUTPUT"
+                echo "Manual rebuild: replacing $release_tag"
+              else
+                echo 'publish=false' >> "$GITHUB_OUTPUT"
+                echo "Already published: $release_tag"
+              fi ;;
+            404) echo 'publish=true' >> "$GITHUB_OUTPUT" ;;
+            *) echo "Unexpected GitHub status: $status"; exit 1 ;;
+          esac
+  build:
+    needs: resolve
+    if: needs.resolve.outputs.publish == 'true'
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build, smoke-test and push an untagged architecture by digest
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          local_tag="github-cli-mcp-smoke:$ARCH"
+          docker buildx create --driver docker-container --use --name ghcli-release-builder
+          common=(--platform "linux/$ARCH" --build-arg "GH_VERSION=$VERSION"
+            --label "org.opencontainers.image.revision=$GITHUB_SHA"
+            --provenance=false --sbom=false)
+          docker buildx build "${common[@]}" --load -t "$local_tag" .
+          python3 scripts/smoke.py "$local_tag" "$VERSION"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx build "${common[@]}" \
+            --output "type=image,name=$image,push-by-digest=true,name-canonical=true,push=true" \
+            --metadata-file /tmp/ghcli-digest.json .
+          mkdir -p /tmp/ghcli-digests
+          jq -er '."containerimage.digest" | select(test("^sha256:[0-9a-f]{64}$"))' /tmp/ghcli-digest.json > "/tmp/ghcli-digests/$ARCH.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: digest-${{ matrix.arch }}
+          overwrite: true
+          path: /tmp/ghcli-digests/${{ matrix.arch }}.txt
+          retention-days: 7
+          if-no-files-found: error
+  release:
+    needs: [resolve, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+    env:
+      VERSION: ${{ needs.resolve.outputs.version }}
+      RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: digest-*
+          path: /tmp/published-digests
+          merge-multiple: true
+      - name: Publish manifest and GitHub Release
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          for arch in amd64 arm64; do
+            [[ "$(cat "/tmp/published-digests/$arch.txt")" =~ ^sha256:[0-9a-f]{64}$ ]]
+          done
+          docker buildx imagetools create -t "$image:$RELEASE_TAG" -t "$image:$VERSION" -t "$image:latest" \
+            "$image@$(cat /tmp/published-digests/amd64.txt)" "$image@$(cat /tmp/published-digests/arm64.txt)"
+          docker buildx imagetools inspect "$image:$RELEASE_TAG" --raw > /tmp/manifest.json
+          jq -e '[.manifests[].platform | select(.os=="linux") | .architecture] | sort == ["amd64","arm64"]' /tmp/manifest.json
+          sed "s@ghcr.io/tellok/github-cli-mcp:latest@$image:$RELEASE_TAG@" catalog/github-cli.yaml > /tmp/github-cli.yaml
+          printf 'Packages official GitHub CLI %s. Image: `%s:%s` (linux/amd64 and linux/arm64). Both architectures passed native stdio and HTTP smoke tests.\n\n## Upstream GitHub CLI changes\n\n' "$VERSION" "$image" "$RELEASE_TAG" > /tmp/release-notes.md
+          gh api "repos/cli/cli/releases/tags/$RELEASE_TAG" --jq .body >> /tmp/release-notes.md
+          if gh release view "$RELEASE_TAG" --json tagName >/dev/null 2>&1; then
+            if [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" --jq .object.sha)" != "$GITHUB_SHA" ]]; then
+              gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$RELEASE_TAG" \
+                -f "sha=$GITHUB_SHA" -F force=true --silent
+            fi
+            gh release upload "$RELEASE_TAG" /tmp/github-cli.yaml --clobber
+            gh release edit "$RELEASE_TAG" --title "GitHub CLI $RELEASE_TAG" --notes-file /tmp/release-notes.md
+          else
+            gh release create "$RELEASE_TAG" /tmp/github-cli.yaml --target "$GITHUB_SHA" --title "GitHub CLI $RELEASE_TAG" \
+              --notes-file /tmp/release-notes.md
+          fi
