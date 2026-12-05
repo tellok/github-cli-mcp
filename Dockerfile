@@ -18,10 +18,12 @@ RUN set -eu; case "$TARGETARCH" in amd64|arm64) ;; *) exit 1;; esac; \
     curl -fsSL --retry 3 "$root/gh_${GH_VERSION}_checksums.txt" -o sums; \
     awk -v f="$file" '$2==f { print }' sums > wanted; test "$(wc -l < wanted)" -eq 1; sha256sum -c wanted; \
     tar -xzf "$file" "$dir/bin/gh" "$dir/LICENSE"; cp "$dir/bin/gh" /gh; cp "$dir/LICENSE" /GH-LICENSE; \
-    chmod 0755 /gh; mkdir /image-tmp; chmod 1777 /image-tmp
+    chmod 0755 /gh
 
 FROM alpine:3.22
-RUN apk add --no-cache git openssh-client ca-certificates bash     && mkdir -p /workspace && chown 65532:65532 /workspace
+RUN apk add --no-cache git openssh-client ca-certificates bash     && addgroup -S -g 65532 ghmcp \
+    && adduser -S -D -H -u 65532 -G ghmcp -h /workspace ghmcp \
+    && mkdir -p /workspace && chown 65532:65532 /workspace
 ARG GH_VERSION
 LABEL org.opencontainers.image.source="https://github.com/tellok/github-cli-mcp" \
       org.opencontainers.image.licenses="MIT" \
