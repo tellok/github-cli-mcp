@@ -73,6 +73,9 @@ func init() {
 						v.Enum, _ = complete(c, nil, "")
 					}
 				}
+				if f.Name == "json" && v.Kind == "stringSlice" && len(d.JSONFields) > 0 {
+					v.Enum = d.JSONFields
+				}
 				d.Flags = append(d.Flags, v)
 			})
 			docs = append(docs, d)
