@@ -80,7 +80,7 @@ func TestHTTPDiscovery(t *testing.T) {
 			continue
 		}
 		var v struct{ Result struct{ Tools []M } }
-		if json.NewDecoder(w.Body).Decode(&v) != nil || w.Code != http.StatusOK || len(v.Result.Tools) != len(tools) {
+		if json.NewDecoder(w.Body).Decode(&v) != nil || w.Code != http.StatusOK || len(v.Result.Tools) != len(tools)+1 {
 			t.Fatalf("bad discovery: %+v", v)
 		}
 	}

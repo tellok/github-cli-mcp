@@ -1,8 +1,18 @@
 # GitHub CLI MCP
 
-A small MCP server backed by the official [GitHub CLI](https://cli.github.com/). It complements the official GitHub MCP with Release writes and provides typed Actions tools. It does not expose an arbitrary shell, raw `gh` commands, or the host filesystem.
+A headless MCP adapter for the original [GitHub CLI](https://cli.github.com/). Read and write commands are exposed by default; there is no write-enable setting. GitHub itself enforces the permissions of the credential in use.
 
-## Tools
+## Original CLI
+
+- `github_cli`: run any original `gh` command, including newly added upstream commands and installed extensions. Pass native argument tokens as `args`, without the `gh` executable.
+- The built-in command groups are discovered from the packaged CLI and also appear as separate tools, e.g. `github_cli_issue`, `github_cli_pr`, `github_cli_api`, `github_cli_project`, and `github_cli_secret`. For a group tool, omit the group name from `args`.
+- Use `{"args":["--help"]}` or `{"args":["help","reference"]}` with `github_cli`, or pass `--help` to a group tool. Example: `github_cli_issue` with `{"args":["list","--repo","owner/repo","--json","number,title"]}`.
+- Native stdin is available as `input`; use it with flags such as `--body-file -` or `--input -`. Results include the exit code, stdout, and stderr. Command output is capped at 2 MiB per stream and the command deadline is 45 seconds; writes are not retried.
+- Local checkout, Git, and SSH commands operate inside the container, not on the caller's machine. Optional `cwd` is relative to the container workspace. Flags that read or write files refer to paths in the container; use a dedicated workspace volume for large files, never a host home directory. Git and SSH are packaged, but interactive browser, editor, or TTY flows are not available over headless MCP; pass the command's non-interactive options. CLI configuration and extensions survive across calls in the same running process, not across container replacement.
+
+**Trust boundary:** Configure this only for trusted agents and users. With a broad GitHub token, callers can write or delete GitHub data. Native shell aliases and extensions can execute code inside the container. Do not mount the Docker socket, SSH agent, host credentials, or sensitive host directories into this MCP container. Use a separate low-privilege container and a scoped credential. Known token values are masked in responses, but this is not a data-loss-prevention boundary. Keep the HTTP endpoint authenticated and private.
+
+## Typed shortcuts
 
 | Group | Tools |
 | --- | --- |
@@ -33,10 +43,10 @@ docker run --rm -p 127.0.0.1:8080:8080 \
 
 Use `http://127.0.0.1:8080/mcp` with `Authorization: Bearer <GITHUB_MCP_HTTP_TOKEN>`. Create a random HTTP token of at least 32 characters; **do not reuse the GitHub token**. Use HTTPS or a private authenticated tunnel for remote clients. Requests with a browser Origin are rejected unless it exactly matches `GITHUB_MCP_ALLOWED_ORIGIN`. The adapter runs unprivileged and writes only temporary files for each operation. Requests do not accept credential overrides.
 
-Use a fine-grained token scoped to the intended repositories: **Contents** read or read/write for releases, **Actions** read or read/write for workflows and runs. The server never stores a login or ships credentials. It does not automatically retry writes.
+Use a fine-grained token scoped to the intended repositories: **Contents** read or read/write for releases, **Actions** read or read/write for workflows and runs. The image ships no credentials. For headless use, prefer injecting an existing token via the Gateway secret store. It does not automatically retry writes.
 
 ## Releases and images
 
 The publish workflow checks [cli/cli releases](https://github.com/cli/cli/releases) daily. External maintainers can trigger the same check via `repository_dispatch` with event type `github-cli-published` if they have an authorized integration; there is no upstream webhook configured by default. Manual dispatch can rebuild the same version, replacing the existing Release attachment and image tags, not creating a suffix release.
 
-The image packages the official Linux executable, checks the upstream SHA-256 manifest, and uses `scratch` with the runtime, CA certificates, and licenses only. Native Linux amd64 and arm64 tests run before manifest publication. The release bundles a Gateway catalog and includes the upstream changelog.
+The image packages the official Linux executable, checks the upstream SHA-256 manifest, and uses a minimal Alpine runtime with Git, SSH, shell support, CA certificates, and licenses. These dependencies let it run more than API-only commands. Native Linux amd64 and arm64 tests run before manifest publication. The release bundles a Gateway catalog and includes the upstream changelog.

@@ -38,7 +38,7 @@ func respond(ctx context.Context, bin string, r request) (any, int, string) {
 			t := tools[name]
 			names = append(names, M{"name": name, "description": t.desc, "inputSchema": M{"type": "object", "properties": t.props, "required": t.required, "additionalProperties": false}, "annotations": M{"readOnlyHint": !t.write, "destructiveHint": t.destructive, "idempotentHint": !t.write, "openWorldHint": true}})
 		}
-		return M{"tools": names}, 0, ""
+		return M{"tools": append(names, catalogCLI(bin)...)}, 0, ""
 	case "tools/call":
 		var p struct {
 			Name      string
@@ -46,6 +46,16 @@ func respond(ctx context.Context, bin string, r request) (any, int, string) {
 		}
 		if json.Unmarshal(r.Params, &p) != nil {
 			return nil, -32602, "invalid tool parameters"
+		}
+		if p.Name == cliTool {
+			return invokeCLI(ctx, bin, nil, p.Arguments), 0, ""
+		}
+		if len(p.Name) > len(cliTool) && p.Name[:len(cliTool)+1] == cliTool+"_" {
+			for group := range groups(bin) {
+				if groupToolName(group) == p.Name {
+					return invokeCLI(ctx, bin, []string{group}, p.Arguments), 0, ""
+				}
+			}
 		}
 		t, ok := tools[p.Name]
 		if !ok {

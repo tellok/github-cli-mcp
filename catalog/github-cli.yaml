@@ -1,6 +1,6 @@
 registry:
   github-cli:
-    description: "Official GitHub CLI, with read/write Release and Actions tools."
+    description: "Original GitHub CLI commands, with native arguments and typed Release and Actions shortcuts."
     title: GitHub CLI
     type: server
     image: ghcr.io/tellok/github-cli-mcp:latest

@@ -20,17 +20,17 @@ RUN set -eu; case "$TARGETARCH" in amd64|arm64) ;; *) exit 1;; esac; \
     tar -xzf "$file" "$dir/bin/gh" "$dir/LICENSE"; cp "$dir/bin/gh" /gh; cp "$dir/LICENSE" /GH-LICENSE; \
     chmod 0755 /gh; mkdir /image-tmp; chmod 1777 /image-tmp
 
-FROM scratch
+FROM alpine:3.22
+RUN apk add --no-cache git openssh-client ca-certificates bash     && mkdir -p /workspace && chown 65532:65532 /workspace
 ARG GH_VERSION
 LABEL org.opencontainers.image.source="https://github.com/tellok/github-cli-mcp" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.version=$GH_VERSION
 COPY --from=adapter /mcp /usr/local/bin/github-cli-mcp
 COPY --from=upstream /gh /usr/local/bin/gh
-COPY --from=upstream /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=upstream /GH-LICENSE /licenses/github-cli.txt
 COPY LICENSE /licenses/adapter.txt
-COPY --from=upstream /image-tmp /tmp
+WORKDIR /workspace
 USER 65532:65532
 EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/github-cli-mcp"]
