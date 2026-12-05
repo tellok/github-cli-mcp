@@ -116,3 +116,15 @@ func TestNativeGHHeadless(t *testing.T) {
 		}
 	}
 }
+
+func TestTypedGroupPreferenceUsesOnlyDiscoverableTools(t *testing.T) {
+	got := typedGroupPreference("pr", map[string]bool{"github_gh_pr_list": true, "github_gh_issue_create": true})
+	if !strings.Contains(got, "github_gh_pr_list to list pull requests") ||
+		strings.Contains(got, "github_gh_pr_create") || strings.Contains(got, "github_gh_issue_create") ||
+		!strings.Contains(got, "untyped args fallback") {
+		t.Fatalf("wrong PR routing: %q", got)
+	}
+	if got := typedGroupPreference("pr", nil); got != preferTypedTool {
+		t.Fatalf("missing generic fallback for a runtime without a typed catalog: %q", got)
+	}
+}

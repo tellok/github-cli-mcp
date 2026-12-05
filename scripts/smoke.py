@@ -51,6 +51,18 @@ assert "Prefer this typed tool" in repo_list["description"]
 assert "stargazerCount in flags.json" in repo_list["description"]
 assert "github_gh_repo_list" in by_name["github_cli_repo"]["description"]
 assert "PREFER a matching typed github_gh_*" in by_name["github_cli"]["description"]
+routes = {
+    "pr": ("github_gh_pr_list", "github_gh_pr_view", "github_gh_pr_create", "github_gh_pr_edit"),
+    "issue": ("github_gh_issue_list", "github_gh_issue_view", "github_gh_issue_create", "github_gh_issue_edit"),
+    "release": ("github_release_list", "github_release_get", "github_release_latest", "github_release_create", "github_release_edit", "github_release_asset_upload"),
+    "workflow": ("github_workflow_list", "github_workflow_dispatch"),
+    "run": ("github_run_list", "github_run_get", "github_run_rerun", "github_run_cancel"),
+}
+for group, shortcuts in routes.items():
+    desc = by_name[f"github_cli_{group}"]["description"]
+    assert all(name in by_name and name in desc for name in shortcuts), (group, desc)
+    assert "untyped args fallback" in desc and "github_get_skill_guide" in desc, desc
+    assert len(desc.encode("utf-8")) <= 1000, (group, len(desc.encode("utf-8")))
 repo_fields = repo_list["inputSchema"]["properties"]["flags"]["properties"]["json"]["items"]["enum"]
 assert {"name", "stargazerCount", "visibility"} <= set(repo_fields)
 print(f'gh repo list: {len(repo_list["description"].encode("utf-8"))} description bytes, {len(repo_fields)} upstream JSON fields')

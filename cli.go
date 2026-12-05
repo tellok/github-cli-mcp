@@ -113,9 +113,40 @@ func cliSchema() M {
 	}, "required": []string{"args"}, "additionalProperties": false}
 }
 
+type typedRoute struct{ name, purpose string }
+
+var typedRoutes = map[string][]typedRoute{
+	"repo":     {{"github_gh_repo_list", "to list repositories or compare stars (use stargazerCount in flags.json)"}, {"github_gh_repo_view", "to view one repository"}},
+	"pr":       {{"github_gh_pr_list", "to list pull requests"}, {"github_gh_pr_view", "to view a pull request"}, {"github_gh_pr_create", "to create a pull request"}, {"github_gh_pr_edit", "to edit a pull request"}},
+	"issue":    {{"github_gh_issue_list", "to list issues"}, {"github_gh_issue_view", "to view an issue"}, {"github_gh_issue_create", "to create an issue"}, {"github_gh_issue_edit", "to edit an issue"}},
+	"release":  {{"github_release_list", "to list releases"}, {"github_release_get", "to view a release by tag"}, {"github_release_latest", "to get the latest release"}, {"github_release_create", "to create a release"}, {"github_release_edit", "to edit a release"}, {"github_release_asset_upload", "to upload a release asset"}},
+	"workflow": {{"github_workflow_list", "to list workflows"}, {"github_workflow_dispatch", "to dispatch a workflow"}},
+	"run":      {{"github_run_list", "to list runs"}, {"github_run_get", "to view a run"}, {"github_run_rerun", "to rerun a workflow"}, {"github_run_cancel", "to cancel a run"}},
+}
+
+func typedGroupPreference(group string, available map[string]bool) string {
+	var choices []string
+	for _, route := range typedRoutes[group] {
+		if available[route.name] {
+			choices = append(choices, route.name+" "+route.purpose)
+		}
+	}
+	if len(choices) == 0 {
+		return preferTypedTool
+	}
+	return "PREFER these typed tools when available in this session: " + strings.Join(choices, "; ") + ". Use this untyped args fallback only when no matching typed tool is available."
+}
+
 func catalogCLI(bin string) []M {
 	annotation := M{"readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true}
 	entries := []M{{"name": cliTool, "description": preferTypedTool + " Run any original gh command with its native flags. Use [\"--help\"] or [\"help\",\"reference\"] for discovery. Includes writes when credentials permit; commands are not retried.", "inputSchema": cliSchema(), "outputSchema": cliOutputSchema(), "annotations": annotation}}
+	available := map[string]bool{}
+	for name := range tools {
+		available[name] = true
+	}
+	for _, command := range nativeCommands() {
+		available[command.name()] = true
+	}
 	names := []string{}
 	g := groups(bin)
 	for name := range g {
@@ -123,10 +154,7 @@ func catalogCLI(bin string) []M {
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		description := preferTypedTool
-		if name == "repo" {
-			description = "PREFER github_gh_repo_list to list repositories or compare stars, and github_gh_repo_view for one repository. For repo list, choose fields from flags.json; the star count field is stargazerCount (singular). Use this untyped args fallback only if no matching typed tool is available."
-		}
+		description := typedGroupPreference(name, available)
 		entries = append(entries, M{"name": groupToolName(name), "description": description + " gh " + name + ": " + g[name] + " Pass its subcommand and flags in args.", "inputSchema": cliSchema(), "outputSchema": cliOutputSchema(), "annotations": annotation})
 	}
 	return entries
