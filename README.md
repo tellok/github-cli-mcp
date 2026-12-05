@@ -12,6 +12,14 @@ A headless MCP adapter for the original [GitHub CLI](https://cli.github.com/). R
 
 **Trust boundary:** Configure this only for trusted agents and users. With a broad GitHub token, callers can write or delete GitHub data. Native shell aliases and extensions can execute code inside the container. Do not mount the Docker socket, SSH agent, host credentials, or sensitive host directories into this MCP container. Use a separate low-privilege container and a scoped credential. Known token values are masked in responses, but this is not a data-loss-prevention boundary. Keep the HTTP endpoint authenticated and private.
 
+## Official skills over MCP
+
+The build automatically embeds the upstream [GitHub CLI skills](https://github.com/cli/cli/tree/trunk/skills) from the **same Git tag** as the packaged `gh` binary. It includes `gh` for regular CLI use and `gh-skill` for the `gh skill` command family. Updating the upstream version updates both the CLI and its documentation, without hand-edited skill copies.
+
+- A host supporting [SEP-2640](https://modelcontextprotocol.io/seps/2640-skills-extension) discovers the skills through `skills/list` and `skills/get`, and reads files through `resources/read`. The manifest contains the full upstream frontmatter and SHA-256 digest and byte size for each file.
+- A tools-only client or a gateway that does not forward the Skills extension can call `github_get_skill_guide`, e.g. `{"skill":"gh-skill"}`. Omit `file` for `SKILL.md`; only exact published text-file paths are accepted. If you filter tools on a gateway, include this read-only guide tool for the fallback to work.
+- Every operational tool description points to its relevant skill before first use for the task. The documentation is read-only; it does not install or execute a skill or grant permissions.
+
 ## Typed shortcuts
 
 | Group | Tools |

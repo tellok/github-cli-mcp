@@ -6,3 +6,4 @@
 
 !scripts/
 !scripts/export-gh-catalog.go.in
+!scripts/bundle-skills.py

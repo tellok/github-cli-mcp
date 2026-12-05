@@ -1,4 +1,4 @@
-import json, socket, subprocess, sys, time, urllib.error, urllib.request
+import base64, hashlib, json, socket, subprocess, sys, time, urllib.error, urllib.request
 from contextlib import closing
 
 image, version = sys.argv[1:]
@@ -14,7 +14,14 @@ alias_set = call(5, "github_cli_alias", ["set", "mcp-check", "issue list"])
 alias_list = call(6, "github_cli_alias", ["list"])
 native_help = {"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"github_gh_pr_view","arguments":{"flags":{"help":True}}}}
 bad_type = {"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"github_gh_pr_view","arguments":{"flags":{"web":"not-a-bool"}}}}
-lines = "\n".join(map(json.dumps, [init, listing, raw_version, issue_help, alias_set, alias_list, native_help, bad_type])) + "\n"
+def rpc(i, method, params=None):
+    return {"jsonrpc": "2.0", "id": i, "method": method, "params": params or {}}
+skills_list = rpc(9, "skills/list")
+skills_get = rpc(10, "skills/get", {"uri": "skill://github-cli/gh/SKILL.md"})
+fallback = rpc(11, "tools/call", {"name": "github_get_skill_guide", "arguments": {"skill": "gh"}})
+skills_read = rpc(12, "resources/read", {"uri": "skill://github-cli/gh/SKILL.md"})
+lines = "\n".join(map(json.dumps, [init, listing, raw_version, issue_help, alias_set, alias_list, native_help, bad_type,
+    skills_list, skills_get, fallback, skills_read])) + "\n"
 answers = [json.loads(x) for x in d("run", "--rm", "-i", image, input=lines.encode()).splitlines()]
 assert answers[0]["result"]["serverInfo"]["name"] == "github-cli-mcp"
 by_name = {t["name"]: t for t in answers[1]["result"]["tools"]}
@@ -38,6 +45,20 @@ assert answers[6]["result"]["structuredContent"] == output(answers[6])
 assert answers[7]["result"]["isError"]
 assert {"github_cli_api", "github_cli_pr", "github_cli_repo", "github_cli_secret", "github_cli_release"} <= names
 assert {"github_release_create", "github_release_edit", "github_release_delete", "github_release_asset_upload", "github_workflow_dispatch"} <= names
+capabilities = answers[0]["result"]["capabilities"]
+assert "io.modelcontextprotocol/skills" in capabilities["extensions"] and "resources" in capabilities
+entries = {s["frontmatter"]["name"]: s for s in answers[8]["result"]["skills"]}
+assert {"gh", "gh-skill"} <= set(entries)
+assert entries["gh"] == answers[9]["result"]["skill"]
+assert all("github_get_skill_guide" in t["description"] for n, t in by_name.items() if n != "github_get_skill_guide")
+assert "gh-skill/SKILL.md" in by_name["github_gh_skill_search"]["description"]
+assert answers[10]["result"]["content"][0]["text"] == answers[11]["result"]["contents"][0]["text"]
+for index, resource in enumerate(res for entry in entries.values() for res in entry["resources"]):
+    call = rpc(50 + index, "resources/read", {"uri": resource["uri"]})
+    payload = (json.dumps(call) + "\n").encode()
+    item = json.loads(d("run", "--rm", "-i", image, input=payload))["result"]["contents"][0]
+    data = item["text"].encode() if "text" in item else base64.b64decode(item["blob"])
+    assert len(data) == resource["size"] and hashlib.sha256(data).hexdigest() == resource["digest"].removeprefix("sha256:")
 token = "test-" + "a" * 40
 cid = d("run","--rm","-d","-p","127.0.0.1::8080","-e",f"GITHUB_MCP_HTTP_TOKEN={token}",image,"--http")
 try:
@@ -58,6 +79,14 @@ try:
         raise RuntimeError("HTTP listener did not become ready")
     with closing(req(True)) as response:
         assert {t["name"] for t in json.load(response)["result"]["tools"]} == names
+    with closing(req(True, skills_list)) as response:
+        assert {s["frontmatter"]["name"]: s for s in json.load(response)["result"]["skills"]} == entries
+    with closing(req(True, skills_get)) as response:
+        assert json.load(response)["result"]["skill"] == entries["gh"]
+    with closing(req(True, skills_read)) as response:
+        assert json.load(response)["result"] == answers[11]["result"]
+    with closing(req(True, fallback)) as response:
+        assert json.load(response)["result"] == answers[10]["result"]
     with closing(req(True, raw_version)) as response:
         assert output(json.load(response))["stdout"].startswith(f"gh version {version} ")
 finally:

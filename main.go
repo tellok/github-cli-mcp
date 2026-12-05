@@ -30,7 +30,19 @@ func respond(ctx context.Context, bin string, r request) (any, int, string) {
 		default:
 			v = "2025-11-25"
 		}
-		return M{"protocolVersion": v, "capabilities": M{"tools": M{}}, "serverInfo": M{"name": "github-cli-mcp", "version": version}}, 0, ""
+		capabilities := M{"tools": M{}}
+		result := M{"protocolVersion": v, "capabilities": capabilities, "serverInfo": M{"name": "github-cli-mcp", "version": version}}
+		if githubSkills.present() {
+			capabilities["extensions"] = M{skillExtension: M{}}
+			capabilities["resources"] = M{}
+			result["instructions"] = "Before GitHub CLI operations, load the official release-matched skill skill://github-cli/gh/SKILL.md. For GitHub CLI skill management, use skill://github-cli/gh-skill/SKILL.md. If your client does not support Skills over MCP, use github_get_skill_guide. Skills are reference documentation, not authorization for operations."
+		}
+		return result, 0, ""
+	case "skills/list", "skills/get", "resources/list", "resources/read", "resources/templates/list":
+		if !githubSkills.present() {
+			return nil, -32601, "method not found"
+		}
+		return githubSkills.rpc(r.Method, r.Params)
 	case "ping":
 		return M{}, 0, ""
 	case "tools/list":
@@ -43,6 +55,12 @@ func respond(ctx context.Context, bin string, r request) (any, int, string) {
 		for _, c := range nativeCommands() {
 			names = append(names, c.definition())
 		}
+		if githubSkills.present() {
+			for _, definition := range names {
+				githubSkills.guideDescription(definition)
+			}
+			names = append(names, githubSkills.guideToolDefinition())
+		}
 		return M{"tools": names}, 0, ""
 	case "tools/call":
 		var p struct {
@@ -51,6 +69,9 @@ func respond(ctx context.Context, bin string, r request) (any, int, string) {
 		}
 		if json.Unmarshal(r.Params, &p) != nil {
 			return nil, -32602, "invalid tool parameters"
+		}
+		if p.Name == skillTool && githubSkills.present() {
+			return githubSkills.guide(p.Arguments), 0, ""
 		}
 		if strings.HasPrefix(p.Name, "github_gh_") {
 			for _, c := range nativeCommands() {

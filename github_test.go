@@ -65,6 +65,10 @@ func TestHTTPDiscovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	expected := len(tools) + 1
+	if githubSkills.present() {
+		expected++ // The artifact also bundles the read-only skill guide.
+	}
 	for _, authed := range []bool{false, true} {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequest("POST", "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
@@ -80,7 +84,7 @@ func TestHTTPDiscovery(t *testing.T) {
 			continue
 		}
 		var v struct{ Result struct{ Tools []M } }
-		if json.NewDecoder(w.Body).Decode(&v) != nil || w.Code != http.StatusOK || len(v.Result.Tools) != len(tools)+1 {
+		if json.NewDecoder(w.Body).Decode(&v) != nil || w.Code != http.StatusOK || len(v.Result.Tools) != expected {
 			t.Fatalf("bad discovery: %+v", v)
 		}
 	}

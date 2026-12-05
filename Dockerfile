@@ -1,8 +1,10 @@
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS metadata
 ARG GH_VERSION
-RUN apk add --no-cache ca-certificates git
+RUN apk add --no-cache ca-certificates git python3 py3-yaml
 RUN set -eu; printf '%s' "$GH_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; \
     git clone --quiet --depth 1 --branch "v$GH_VERSION" https://github.com/cli/cli /upstream
+COPY scripts/bundle-skills.py /bundle-skills.py
+RUN python3 /bundle-skills.py /upstream/skills > /bundled-skills.json
 WORKDIR /upstream
 COPY scripts/export-gh-catalog.go.in ./cmd/gen-docs/mcp_catalog.go
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
@@ -15,6 +17,7 @@ ARG TARGETARCH
 ARG GH_VERSION
 WORKDIR /src
 COPY go.mod *.go ./
+COPY --from=metadata /bundled-skills.json ./bundled-skills.json
 RUN CGO_ENABLED=0 go test ./... && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -X main.version=$GH_VERSION" -o /mcp .
 
 FROM --platform=$BUILDPLATFORM alpine:3.22 AS upstream
