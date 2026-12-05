@@ -67,6 +67,7 @@ assert "io.modelcontextprotocol/skills" in capabilities["extensions"] and "resou
 entries = {s["frontmatter"]["name"]: s for s in answers[8]["result"]["skills"]}
 assert {"gh", "gh-skill"} <= set(entries)
 assert entries["gh"] == answers[9]["result"]["skill"]
+assert by_name["github_get_skill_guide"]["description"].startswith("CALL THIS FIRST:"), "missing read-first guide cue"
 assert all("github_get_skill_guide" in t["description"] for n, t in by_name.items() if n != "github_get_skill_guide")
 assert "gh-skill/SKILL.md" in by_name["github_gh_skill_search"]["description"]
 assert answers[10]["result"]["content"][0]["text"] == answers[11]["result"]["contents"][0]["text"]

@@ -120,7 +120,7 @@ func (s skillSet) guideToolDefinition() M {
 	sort.Strings(names)
 	return M{
 		"name":        skillTool,
-		"description": "Read the release-matched official GitHub CLI skill as text when your client cannot load Skills over MCP. Read gh before GitHub CLI operations and gh-skill before managing GitHub CLI skills. Omit file to read SKILL.md; provide a listed relative path to read a referenced text file. This does not install or execute the skill.",
+		"description": "CALL THIS FIRST: Before the first GitHub CLI business tool call for a task, read the official guide if you have not already loaded it through native MCP Skills. Use skill=gh (the default) for regular GitHub CLI tasks, or skill=gh-skill for GitHub CLI skill management. Omit file to read SKILL.md, then read only the referenced text files relevant to the task. This read-only tool does not install or execute anything, and reading documentation does not authorize subsequent actions.",
 		"inputSchema": M{"type": "object", "properties": M{"skill": M{"type": "string", "enum": names, "default": "gh", "description": "Name of the official skill."}, "file": M{"type": "string", "description": "Exact relative file in this skill's published manifest; defaults to SKILL.md."}}, "additionalProperties": false},
 		"annotations": M{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
 	}
