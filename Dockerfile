@@ -1,3 +1,14 @@
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS metadata
+ARG GH_VERSION
+RUN apk add --no-cache ca-certificates git
+RUN set -eu; printf '%s' "$GH_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; \
+    git clone --quiet --depth 1 --branch "v$GH_VERSION" https://github.com/cli/cli /upstream
+WORKDIR /upstream
+COPY scripts/export-gh-catalog.go.in ./cmd/gen-docs/mcp_catalog.go
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    GOWORK=off CGO_ENABLED=0 GH_MCP_EXPORT_CATALOG=1 go run -mod=readonly ./cmd/gen-docs > /catalog.json \
+    && test -s /catalog.json
+
 FROM --platform=$BUILDPLATFORM golang:1.24-alpine AS adapter
 ARG TARGETOS
 ARG TARGETARCH
@@ -30,6 +41,7 @@ LABEL org.opencontainers.image.source="https://github.com/tellok/github-cli-mcp"
       org.opencontainers.image.version=$GH_VERSION
 COPY --from=adapter /mcp /usr/local/bin/github-cli-mcp
 COPY --from=upstream /gh /usr/local/bin/gh
+COPY --from=metadata /catalog.json /usr/local/share/github-cli-mcp/catalog.json
 COPY --from=upstream /GH-LICENSE /licenses/github-cli.txt
 COPY LICENSE /licenses/adapter.txt
 WORKDIR /workspace

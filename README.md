@@ -50,3 +50,18 @@ Use a fine-grained token scoped to the intended repositories: **Contents** read 
 The publish workflow checks [cli/cli releases](https://github.com/cli/cli/releases) daily. External maintainers can trigger the same check via `repository_dispatch` with event type `github-cli-published` if they have an authorized integration; there is no upstream webhook configured by default. Manual dispatch can rebuild the same version, replacing the existing Release attachment and image tags, not creating a suffix release.
 
 The image packages the official Linux executable, checks the upstream SHA-256 manifest, and uses a minimal Alpine runtime with Git, SSH, shell support, CA certificates, and licenses. These dependencies let it run more than API-only commands. Native Linux amd64 and arm64 tests run before manifest publication. The release bundles a Gateway catalog and includes the upstream changelog.
+
+### Native command metadata, generated from the packaged gh version
+
+The image build uses the matching upstream `cli/cli` release tag and exports the
+Cobra command tree offline. Each visible runnable native command gets a
+`github_gh_…` tool (for example `github_gh_pr_view`). The command summary, native
+usage, flags, flag descriptions, static enums, aliases and available `--json`
+field names come from upstream. Use `args` for positionals, and `flags` for the
+long flag name without `--`. Custom flag formats use their native string
+syntax; unknown positional/conditional rules are enforced by gh itself.
+The bridge does not infer business output types from documentation or examples.
+The structured tool return specifies the command envelope (exit code, stdout,
+stderr, encoding and truncation); stdout contains the original CLI format,
+which can be selected with the upstream output flags. The raw `github_cli`
+and existing group and Release/Actions tools are retained for compatibility.

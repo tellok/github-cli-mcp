@@ -113,7 +113,7 @@ func cliSchema() M {
 
 func catalogCLI(bin string) []M {
 	annotation := M{"readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true}
-	entries := []M{{"name": cliTool, "description": "Run any original gh command with its native flags. Use [\"--help\"] or [\"help\",\"reference\"] for discovery. Includes writes when credentials permit; commands are not retried.", "inputSchema": cliSchema(), "annotations": annotation}}
+	entries := []M{{"name": cliTool, "description": "Run any original gh command with its native flags. Use [\"--help\"] or [\"help\",\"reference\"] for discovery. Includes writes when credentials permit; commands are not retried.", "inputSchema": cliSchema(), "outputSchema": cliOutputSchema(), "annotations": annotation}}
 	names := []string{}
 	g := groups(bin)
 	for name := range g {
@@ -121,7 +121,7 @@ func catalogCLI(bin string) []M {
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		entries = append(entries, M{"name": groupToolName(name), "description": "gh " + name + ": " + g[name] + " Pass its subcommand and flags in args.", "inputSchema": cliSchema(), "annotations": annotation})
+		entries = append(entries, M{"name": groupToolName(name), "description": "gh " + name + ": " + g[name] + " Pass its subcommand and flags in args.", "inputSchema": cliSchema(), "outputSchema": cliOutputSchema(), "annotations": annotation})
 	}
 	return entries
 }
@@ -205,5 +205,7 @@ func invokeCLI(ctx context.Context, bin string, prefix []string, a M) M {
 		data["error"] = "Unable to start gh"
 	}
 	b, _ := json.Marshal(data)
-	return toolResult(string(b), err != nil)
+	result := toolResult(string(b), err != nil)
+	result["structuredContent"] = data
+	return result
 }

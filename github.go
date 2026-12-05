@@ -87,6 +87,13 @@ func sortedNames() []string {
 	sort.Strings(out)
 	return out
 }
+
+// The native gh api command forwards GitHub JSON without claiming a fixed
+// payload schema. Keep the original text for older MCP clients.
+func githubDataSchema() M {
+	return M{"type": "object", "properties": M{"data": M{"description": "Original GitHub JSON returned by gh api; structure depends on the endpoint."}}, "required": []string{"data"}, "additionalProperties": false}
+}
+
 func toolResult(s string, e bool) M {
 	return M{"content": []M{{"type": "text", "text": s}}, "isError": e}
 }
@@ -339,7 +346,9 @@ func invoke(ctx context.Context, bin, name string, t tool, a M) M {
 	if err != nil {
 		return toolResult(err.Error(), true)
 	}
-	return toolResult(string(b), false)
+	res := toolResult(string(b), false)
+	res["structuredContent"] = M{"data": json.RawMessage(b)}
+	return res
 }
 
 var _ io.Writer = (*bounded)(nil)

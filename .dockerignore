@@ -3,3 +3,6 @@
 !go.mod
 !Dockerfile
 !LICENSE
+
+!scripts/
+!scripts/export-gh-catalog.go.in

@@ -1,0 +1,93 @@
+// This file is copied into the exact upstream tag's cmd/gen-docs package.
+// Reuse its offline factory and inspect the same Cobra definitions as gh.
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"reflect"
+	"strings"
+
+	"github.com/cli/cli/v2/internal/config"
+	"github.com/cli/cli/v2/internal/gh"
+	"github.com/cli/cli/v2/internal/telemetry"
+	"github.com/cli/cli/v2/pkg/cmd/root"
+	"github.com/cli/cli/v2/pkg/cmdutil"
+	"github.com/cli/cli/v2/pkg/iostreams"
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+)
+
+type flagDoc struct {
+	Name      string   `json:"name"`
+	Usage     string   `json:"usage"`
+	Kind      string   `json:"kind"`
+	Shorthand string   `json:"shorthand,omitempty"`
+	Default   string   `json:"default_text"`
+	Required  bool     `json:"required,omitempty"`
+	Enum      []string `json:"enum,omitempty"`
+}
+type commandDoc struct {
+	Path       []string  `json:"path"`
+	Usage      string    `json:"usage"`
+	Short      string    `json:"short"`
+	Long       string    `json:"long,omitempty"`
+	Example    string    `json:"example,omitempty"`
+	Aliases    []string  `json:"aliases,omitempty"`
+	JSONFields []string  `json:"json_fields,omitempty"`
+	Raw        bool      `json:"raw,omitempty"`
+	Flags      []flagDoc `json:"flags"`
+}
+
+func init() {
+	if os.Getenv("GH_MCP_EXPORT_CATALOG") != "1" {
+		return
+	}
+	ios, _, _, _ := iostreams.Test()
+	cmd, err := root.NewCmdRoot(&cmdutil.Factory{IOStreams: ios, Browser: &browser{}, Config: func() (gh.Config, error) { return config.NewMockConfigFromString(""), nil }, ExtensionManager: &em{}}, &telemetry.NoOpService{}, "", "")
+	if err != nil {
+		panic(err)
+	}
+	docs := []commandDoc{}
+	var walk func(*cobra.Command)
+	walk = func(c *cobra.Command) {
+		if c.Hidden {
+			return
+		}
+		if c.HasParent() && c.Runnable() {
+			d := commandDoc{Path: strings.Fields(c.CommandPath())[1:], Usage: c.UseLine(), Short: c.Short, Long: c.Long, Example: c.Example, Aliases: c.Aliases, Raw: c.DisableFlagParsing, Flags: []flagDoc{}}
+			if f := c.Annotations["help:json-fields"]; f != "" {
+				d.JSONFields = strings.Split(f, ",")
+			}
+			c.InheritedFlags()
+			c.Flags().VisitAll(func(f *pflag.Flag) {
+				if f.Hidden || f.Deprecated != "" {
+					return
+				}
+				v := flagDoc{Name: f.Name, Usage: f.Usage, Kind: f.Value.Type(), Shorthand: f.Shorthand, Default: f.DefValue, Required: len(f.Annotations[cobra.BashCompOneRequiredFlag]) > 0}
+				// Only ask the known static enum implementations; never invoke other completion callbacks.
+				k := reflect.TypeOf(f.Value).String()
+				if k == "*cmdutil.enumValue" || k == "*cmdutil.enumMultiValue" {
+					if complete, ok := c.GetFlagCompletionFunc(f.Name); ok {
+						v.Enum, _ = complete(c, nil, "")
+					}
+				}
+				d.Flags = append(d.Flags, v)
+			})
+			docs = append(docs, d)
+		}
+		for _, child := range c.Commands() {
+			walk(child)
+		}
+	}
+	walk(cmd)
+	if len(docs) == 0 {
+		fmt.Fprintln(os.Stderr, "gh command export is empty")
+		os.Exit(1)
+	}
+	if err := json.NewEncoder(os.Stdout).Encode(docs); err != nil {
+		panic(err)
+	}
+	os.Exit(0)
+}

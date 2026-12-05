@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 )
 
 type request struct {
@@ -36,9 +37,13 @@ func respond(ctx context.Context, bin string, r request) (any, int, string) {
 		names := []M{}
 		for _, name := range sortedNames() {
 			t := tools[name]
-			names = append(names, M{"name": name, "description": t.desc, "inputSchema": M{"type": "object", "properties": t.props, "required": t.required, "additionalProperties": false}, "annotations": M{"readOnlyHint": !t.write, "destructiveHint": t.destructive, "idempotentHint": !t.write, "openWorldHint": true}})
+			names = append(names, M{"name": name, "description": t.desc, "inputSchema": M{"type": "object", "properties": t.props, "required": t.required, "additionalProperties": false}, "outputSchema": githubDataSchema(), "annotations": M{"readOnlyHint": !t.write, "destructiveHint": t.destructive, "idempotentHint": !t.write, "openWorldHint": true}})
 		}
-		return M{"tools": append(names, catalogCLI(bin)...)}, 0, ""
+		names = append(names, catalogCLI(bin)...)
+		for _, c := range nativeCommands() {
+			names = append(names, c.definition())
+		}
+		return M{"tools": names}, 0, ""
 	case "tools/call":
 		var p struct {
 			Name      string
@@ -46,6 +51,13 @@ func respond(ctx context.Context, bin string, r request) (any, int, string) {
 		}
 		if json.Unmarshal(r.Params, &p) != nil {
 			return nil, -32602, "invalid tool parameters"
+		}
+		if strings.HasPrefix(p.Name, "github_gh_") {
+			for _, c := range nativeCommands() {
+				if p.Name == c.name() {
+					return c.invoke(ctx, bin, r.Params), 0, ""
+				}
+			}
 		}
 		if p.Name == cliTool {
 			return invokeCLI(ctx, bin, nil, p.Arguments), 0, ""
