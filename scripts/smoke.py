@@ -47,6 +47,10 @@ for name in native:
 repo_list = by_name["github_gh_repo_list"]
 assert len(repo_list["description"].encode("utf-8")) < 1000, repo_list["description"]
 assert "github_get_skill_guide" in repo_list["description"]
+assert "Prefer this typed tool" in repo_list["description"]
+assert "stargazerCount in flags.json" in repo_list["description"]
+assert "github_gh_repo_list" in by_name["github_cli_repo"]["description"]
+assert "PREFER a matching typed github_gh_*" in by_name["github_cli"]["description"]
 repo_fields = repo_list["inputSchema"]["properties"]["flags"]["properties"]["json"]["items"]["enum"]
 assert {"name", "stargazerCount", "visibility"} <= set(repo_fields)
 print(f'gh repo list: {len(repo_list["description"].encode("utf-8"))} description bytes, {len(repo_fields)} upstream JSON fields')

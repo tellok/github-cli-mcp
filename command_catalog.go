@@ -151,6 +151,9 @@ func (c commandDoc) definition() M {
 	}
 	// Keep the complete upstream catalog in _meta. In the public prose,
 	// only list fields the generated flags.json schema cannot express.
+	if c.name() == "github_gh_repo_list" && jsonFieldsInSchema["stargazerCount"] {
+		desc += " Prefer this typed tool over github_cli_repo when listing repositories or comparing stars. To include star counts, select stargazerCount in flags.json."
+	}
 	var undocumentedJSONFields []string
 	for _, value := range c.JSONFields {
 		if !jsonFieldsInSchema[value] {

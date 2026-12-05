@@ -18,6 +18,8 @@ import (
 
 const cliTool = "github_cli"
 
+const preferTypedTool = "PREFER a matching typed github_gh_* tool with named flags. Use this untyped args fallback only when no matching typed tool is available."
+
 var (
 	groupLine                  = regexp.MustCompile(`^  ([a-z][a-z0-9-]*):\s+(.+)$`)
 	tokenShape                 = regexp.MustCompile(`github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,}`)
@@ -113,7 +115,7 @@ func cliSchema() M {
 
 func catalogCLI(bin string) []M {
 	annotation := M{"readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true}
-	entries := []M{{"name": cliTool, "description": "Run any original gh command with its native flags. Use [\"--help\"] or [\"help\",\"reference\"] for discovery. Includes writes when credentials permit; commands are not retried.", "inputSchema": cliSchema(), "outputSchema": cliOutputSchema(), "annotations": annotation}}
+	entries := []M{{"name": cliTool, "description": preferTypedTool + " Run any original gh command with its native flags. Use [\"--help\"] or [\"help\",\"reference\"] for discovery. Includes writes when credentials permit; commands are not retried.", "inputSchema": cliSchema(), "outputSchema": cliOutputSchema(), "annotations": annotation}}
 	names := []string{}
 	g := groups(bin)
 	for name := range g {
@@ -121,7 +123,11 @@ func catalogCLI(bin string) []M {
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		entries = append(entries, M{"name": groupToolName(name), "description": "gh " + name + ": " + g[name] + " Pass its subcommand and flags in args.", "inputSchema": cliSchema(), "outputSchema": cliOutputSchema(), "annotations": annotation})
+		description := preferTypedTool
+		if name == "repo" {
+			description = "PREFER github_gh_repo_list to list repositories or compare stars, and github_gh_repo_view for one repository. For repo list, choose fields from flags.json; the star count field is stargazerCount (singular). Use this untyped args fallback only if no matching typed tool is available."
+		}
+		entries = append(entries, M{"name": groupToolName(name), "description": description + " gh " + name + ": " + g[name] + " Pass its subcommand and flags in args.", "inputSchema": cliSchema(), "outputSchema": cliOutputSchema(), "annotations": annotation})
 	}
 	return entries
 }
