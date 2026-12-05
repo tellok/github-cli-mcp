@@ -115,10 +115,21 @@ func (c commandDoc) definition() M {
 	}
 	p["args"] = M{"type": "array", "items": M{"type": "string"}, "description": argDesc}
 	need := []string{}
+	jsonFieldsInSchema := make(map[string]bool)
 	if !c.Raw {
 		fp, required := M{}, []string{}
 		for _, f := range c.Flags {
-			fp[f.Name] = f.property()
+			property := f.property()
+			fp[f.Name] = property
+			if f.Name == "json" {
+				if items, ok := property["items"].(M); ok {
+					if values, ok := items["enum"].([]string); ok {
+						for _, value := range values {
+							jsonFieldsInSchema[value] = true
+						}
+					}
+				}
+			}
 			if f.Required {
 				required = append(required, f.Name)
 			}
@@ -138,8 +149,16 @@ func (c commandDoc) definition() M {
 	} else {
 		desc += ". Usage: " + c.Usage
 	}
-	if len(c.JSONFields) > 0 {
-		desc += ". Native --json fields: " + strings.Join(c.JSONFields, ", ") + ". Upstream does not declare field types in the command definition."
+	// Keep the complete upstream catalog in _meta. In the public prose,
+	// only list fields the generated flags.json schema cannot express.
+	var undocumentedJSONFields []string
+	for _, value := range c.JSONFields {
+		if !jsonFieldsInSchema[value] {
+			undocumentedJSONFields = append(undocumentedJSONFields, value)
+		}
+	}
+	if len(undocumentedJSONFields) > 0 {
+		desc += ". Native --json fields not listed in the input schema: " + strings.Join(undocumentedJSONFields, ", ") + ". Upstream does not declare field types in the command definition."
 	}
 	return M{"name": c.name(), "description": desc, "inputSchema": M{"type": "object", "properties": p, "required": need, "additionalProperties": false},
 		"outputSchema": cliOutputSchema(),

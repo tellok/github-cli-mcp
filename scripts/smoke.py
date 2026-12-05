@@ -32,7 +32,24 @@ assert len(native) > 100
 assert {"github_gh_pr_view", "github_gh_release_create", "github_gh_workflow_run", "github_gh_issue_list"} <= native
 pr_view = by_name["github_gh_pr_view"]
 assert pr_view["inputSchema"]["properties"]["flags"]["properties"]["web"]["type"] == "boolean"
-assert "number" in pr_view["description"] and "title" in pr_view["_meta"]["io.github.tellok/github-cli"]["json_fields"]
+for name in native:
+    tool = by_name[name]
+    metadata = tool["_meta"]["io.github.tellok/github-cli"]
+    fields = metadata.get("json_fields")
+    if not fields:
+        continue
+    props = tool["inputSchema"]["properties"].get("flags", {}).get("properties", {})
+    enum = props.get("json", {}).get("items", {}).get("enum")
+    if enum is not None:
+        assert enum == fields, f"upstream JSON fields do not match the schema enum: {name}"
+        assert "Native --json fields not listed" not in tool["description"], name
+
+repo_list = by_name["github_gh_repo_list"]
+assert len(repo_list["description"].encode("utf-8")) < 1000, repo_list["description"]
+assert "github_get_skill_guide" in repo_list["description"]
+repo_fields = repo_list["inputSchema"]["properties"]["flags"]["properties"]["json"]["items"]["enum"]
+assert {"name", "stargazerCount", "visibility"} <= set(repo_fields)
+print(f'gh repo list: {len(repo_list["description"].encode("utf-8"))} description bytes, {len(repo_fields)} upstream JSON fields')
 def output(answer):
     assert not answer["result"]["isError"], answer
     return json.loads(answer["result"]["content"][0]["text"])
