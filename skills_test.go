@@ -12,7 +12,6 @@ import (
 func TestSkillBundle(t *testing.T) {
 	fixture := []skillSource{
 		{M{"name": "gh", "description": "official", "metadata": M{"upstream": "release"}}, map[string][]byte{"SKILL.md": []byte("official\n"), "references/link file.md": []byte("reference\n"), "assets/raw": {0xff}}},
-		{M{"name": "gh-skill", "description": "skill management"}, map[string][]byte{"SKILL.md": []byte("skill management\n")}},
 	}
 	data, err := json.Marshal(fixture)
 	if err != nil {
@@ -35,7 +34,7 @@ func TestSkillBundle(t *testing.T) {
 		t.Fatal(caps)
 	}
 	entries := call("skills/list", "{}")["skills"].([]M)
-	if len(entries) != 2 || entries[0]["frontmatter"].(M)["metadata"].(M)["upstream"] != "release" {
+	if len(entries) != 1 || entries[0]["frontmatter"].(M)["metadata"].(M)["upstream"] != "release" {
 		t.Fatal(entries)
 	}
 	uri := "skill://github-cli/gh/SKILL.md"
@@ -65,8 +64,14 @@ func TestSkillBundle(t *testing.T) {
 	}
 	definition := M{"name": "github_gh_skill_search", "description": "Original upstream first line."}
 	githubSkills.guideDescription(definition)
-	if desc := definition["description"].(string); !strings.HasPrefix(desc, "Original upstream first line.") || !strings.Contains(desc, "gh-skill/SKILL.md") {
+	if desc := definition["description"].(string); !strings.HasPrefix(desc, "Original upstream first line.") || !strings.Contains(desc, "/gh/SKILL.md") {
 		t.Fatal(desc)
+	}
+	if result := call("tools/call", `{"name":"github_get_skill_guide","arguments":{"skill":"gh-skill"}}`); result["isError"] != true {
+		t.Fatal(result)
+	}
+	if _, code, _ := respond(context.Background(), "/does-not-exist", request{Method: "resources/read", Params: json.RawMessage(`{"uri":"skill://github-cli/gh-skill/SKILL.md"}`)}); code != -32602 {
+		t.Fatal(code)
 	}
 	fallback := call("tools/call", `{"name":"github_get_skill_guide","arguments":{"file":"references/link file.md"}}`)
 	if fallback["content"].([]M)[0]["text"] != "reference\n" {

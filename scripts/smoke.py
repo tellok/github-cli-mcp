@@ -81,11 +81,13 @@ assert {"github_release_create", "github_release_edit", "github_release_delete",
 capabilities = answers[0]["result"]["capabilities"]
 assert "io.modelcontextprotocol/skills" in capabilities["extensions"] and "resources" in capabilities
 entries = {s["frontmatter"]["name"]: s for s in answers[8]["result"]["skills"]}
-assert {"gh", "gh-skill"} <= set(entries)
+assert set(entries) == {"gh"}
 assert entries["gh"] == answers[9]["result"]["skill"]
 assert by_name["github_get_skill_guide"]["description"].startswith("CALL THIS FIRST:"), "missing read-first guide cue"
 assert all("github_get_skill_guide" in t["description"] for n, t in by_name.items() if n != "github_get_skill_guide")
-assert "gh-skill/SKILL.md" in by_name["github_gh_skill_search"]["description"]
+assert "/gh/SKILL.md" in by_name["github_gh_skill_search"]["description"]
+assert "gh-skill/SKILL.md" not in json.dumps(answers[1])
+assert by_name["github_get_skill_guide"]["inputSchema"]["properties"]["skill"]["enum"] == ["gh"]
 assert answers[10]["result"]["content"][0]["text"] == answers[11]["result"]["contents"][0]["text"]
 for index, resource in enumerate(res for entry in entries.values() for res in entry["resources"]):
     call = rpc(50 + index, "resources/read", {"uri": resource["uri"]})

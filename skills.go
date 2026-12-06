@@ -92,19 +92,12 @@ var githubSkills = loadSkillSet(bundledSkillsJSON)
 
 func (s skillSet) present() bool { return len(s.entries) > 0 }
 
-func (s skillSet) guideName(toolName string) string {
-	if toolName == "github_cli_skill" || toolName == "github_cli_skills" || strings.HasPrefix(toolName, "github_gh_skill_") || toolName == "github_gh_skill" {
-		return "gh-skill"
-	}
-	return "gh"
-}
-
 func (s skillSet) guideDescription(tool M) {
 	name, _ := tool["name"].(string)
 	if name == skillTool {
 		return
 	}
-	skill := s.guideName(name)
+	skill := "gh"
 	uri := s.nameFiles[skill]["SKILL.md"]
 	if uri != "" {
 		description, _ := tool["description"].(string)
@@ -120,7 +113,7 @@ func (s skillSet) guideToolDefinition() M {
 	sort.Strings(names)
 	return M{
 		"name":        skillTool,
-		"description": "CALL THIS FIRST: Before the first GitHub CLI business tool call for a task, read the official guide if you have not already loaded it through native MCP Skills. Use skill=gh (the default) for regular GitHub CLI tasks, or skill=gh-skill for GitHub CLI skill management. Omit file to read SKILL.md, then read only the referenced text files relevant to the task. This read-only tool does not install or execute anything, and reading documentation does not authorize subsequent actions.",
+		"description": "CALL THIS FIRST: Before the first GitHub CLI business tool call for a task, read the official guide if you have not already loaded it through native MCP Skills. Use skill=gh (the default). Omit file to read SKILL.md, then read only the referenced text files relevant to the task. This read-only tool does not install or execute anything, and reading documentation does not authorize subsequent actions.",
 		"inputSchema": M{"type": "object", "properties": M{"skill": M{"type": "string", "enum": names, "default": "gh", "description": "Name of the official skill."}, "file": M{"type": "string", "description": "Exact relative file in this skill's published manifest; defaults to SKILL.md."}}, "additionalProperties": false},
 		"annotations": M{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
 	}

@@ -35,7 +35,7 @@ func respond(ctx context.Context, bin string, r request) (any, int, string) {
 		if githubSkills.present() {
 			capabilities["extensions"] = M{skillExtension: M{}}
 			capabilities["resources"] = M{}
-			result["instructions"] = "Before GitHub CLI operations, load the official release-matched skill skill://github-cli/gh/SKILL.md. For GitHub CLI skill management, use skill://github-cli/gh-skill/SKILL.md. If your client does not support Skills over MCP, use github_get_skill_guide. Skills are reference documentation, not authorization for operations."
+			result["instructions"] = "Before GitHub CLI operations, load the official release-matched skill skill://github-cli/gh/SKILL.md. If your client does not support Skills over MCP, use github_get_skill_guide. Skills are reference documentation, not authorization for operations."
 		}
 		return result, 0, ""
 	case "skills/list", "skills/get", "resources/list", "resources/read", "resources/templates/list":

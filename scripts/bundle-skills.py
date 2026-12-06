@@ -9,7 +9,7 @@ import yaml
 
 root = Path(sys.argv[1]).resolve(strict=True)
 out = []
-for directory in sorted(root.iterdir()):
+for directory in (root / "gh",):
     index = directory / "SKILL.md"
     if not index.is_file():
         continue
@@ -37,6 +37,6 @@ for directory in sorted(root.iterdir()):
         elif not entry.is_dir():
             raise ValueError(f"Unexpected nonordinary file: {entry}")
     out.append({"frontmatter": metadata, "files": files})
-if not {"gh", "gh-skill"} <= {s["frontmatter"]["name"] for s in out}:
-    raise ValueError("Upstream gh and gh-skill are required; check the release source")
+if {s["frontmatter"]["name"] for s in out} != {"gh"}:
+    raise ValueError("Upstream gh Skill is required; check the release source")
 print(json.dumps(out, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":")))
