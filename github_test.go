@@ -47,6 +47,26 @@ esac
 		}
 	}
 }
+func TestReleaseToolReturnsUpstreamDiagnostic(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "fake-gh")
+	message := "gh: Resource not accessible by integration (HTTP 403)\ngh: Check the Actions permission."
+	script := "#!/bin/sh\nprintf '%s\\n' '" + message + "' >&2\nexit 1\n"
+	if err := os.WriteFile(bin, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	value, code, issue := respond(context.Background(), bin, request{
+		Method: "tools/call",
+		Params: json.RawMessage(`{"name":"github_release_get","arguments":{"owner":"demo","repo":"project","tag":"v1"}}`),
+	})
+	if code != 0 {
+		t.Fatalf("unexpected JSON-RPC error %d: %s", code, issue)
+	}
+	result := value.(M)
+	if result["isError"] != true || result["content"].([]M)[0]["text"] != message {
+		t.Fatalf("upstream diagnostic changed: %+v", result)
+	}
+}
+
 func TestRejectUnsafeIdentifiers(t *testing.T) {
 	for _, x := range []M{
 		{"owner": "demo", "repo": "../../other", "tag": "v1"},

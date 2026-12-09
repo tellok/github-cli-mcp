@@ -55,9 +55,11 @@ Use a fine-grained token scoped to the intended repositories: **Contents** read 
 
 ## Releases and images
 
-The publish workflow checks [cli/cli releases](https://github.com/cli/cli/releases) daily. External maintainers can trigger the same check via `repository_dispatch` with event type `github-cli-published` if they have an authorized integration; there is no upstream webhook configured by default. Manual dispatch can rebuild the same version, replacing the existing Release attachment and image tags, not creating a suffix release.
+Pushes that change the adapter on `main` automatically publish after CI and both architecture smoke tests pass. The workflow updates the Release and GHCR tags for the bundled GitHub CLI version. Manual dispatch can also rebuild that version.
 
-The image packages the official Linux executable, checks the upstream SHA-256 manifest, and uses a minimal Alpine runtime with Git, SSH, shell support, CA certificates, and licenses. These dependencies let it run more than API-only commands. Native Linux amd64 and arm64 tests run before manifest publication. The release bundles a Gateway catalog and includes the upstream changelog.
+The publish workflow checks [cli/cli releases](https://github.com/cli/cli/releases) daily and builds when a new stable version is available. Authorized integrations can trigger the same check via `repository_dispatch` with event type `github-cli-published`.
+
+The image packages the official Linux executable, checks the upstream SHA-256 manifest, and uses a minimal Alpine runtime with Git, SSH, shell support, CA certificates, and licenses. These dependencies let it run more than API-only commands. Native Linux amd64 and arm64 tests run before manifest publication. The release bundles a Gateway catalog pinned to the image digest and includes the upstream changelog.
 
 ### Native command metadata, generated from the packaged gh version
 

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -202,6 +203,11 @@ func run(ctx context.Context, bin, dir string, argv []string, input []byte) ([]b
 		return nil, fmt.Errorf("GitHub response exceeds 2 MiB; use a smaller page")
 	}
 	if err != nil {
+		if !errOut.overflow {
+			if diagnostic := strings.TrimRight(errOut.String(), "\r\n"); strings.TrimSpace(diagnostic) != "" {
+				return nil, errors.New(redactCLI(diagnostic))
+			}
+		}
 		if m := httpCode.FindSubmatch(errOut.Bytes()); len(m) == 2 {
 			return nil, fmt.Errorf("GitHub HTTP %s; check permissions, repository, and arguments", m[1])
 		}
